@@ -86,9 +86,9 @@ The metadata says status values are "Open, Closed, In Progress etc." but there i
 - Lots of E-Scooter cases close the same minute they're opened (Closed Referred). Averaging time-to-close across all types would make it look faster than it is.
 - Default API order is random-ish. First page on 10/30 was July data. Need order_by when paging.
 - Aggregate query without group_by returns the same row 10 times. Adding limit=1 fixes it.
-- casenumber is unique
 - casenumber is unique: adding a primary key on all 363,250 rows in staging worked (2026-11-28).
 - Coordinate precision varies: most have 7 decimals, some have 14. Kept as-is with numeric.
+- News Rack: 266 requests from 2020-10-01 to 2026-02-09, none ever resolved (223 New, 43 Duplicate, as of the 2026-11-23 download). No new ones in over 9 months. Probably no longer used, or handled outside the app.
 
 ## Where the numbers came from
 
