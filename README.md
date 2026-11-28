@@ -1,8 +1,16 @@
 # Long Beach 311 Service Requests Pipeline
 
-A data pipeline that pulls the City of Long Beach's 311 service request data (Go Long Beach app) from the city's open data API, loads it into PostgreSQL, cleans and models it with SQL, and checks data quality on every run. Built with Python, SQL, and Docker.
+A data pipeline that pulls the City of Long Beach's 311 service request data (Go Long Beach app) from the city's open data API, loads it into PostgreSQL, cleans and models it with SQL, checks data quality on every run, and shows the results in a dashboard. Built with Python, SQL, and Docker.
 
-**Status: in progress.** The full pipeline runs with one command. Tests and a dashboard are next.
+![Dashboard](docs/images/dashboard.png)
+
+## What it does
+
+- Downloads the full dataset (about 364,000 requests since 2020) from the city's API
+- Loads it into PostgreSQL unchanged, then cleans and models it with SQL (ELT)
+- Runs 8 data quality checks and stops if anything important is wrong
+- Runs end to end with one command in about 40 seconds
+- Shows the results in a Streamlit dashboard
 
 ## Progress
 
@@ -14,11 +22,12 @@ A data pipeline that pulls the City of Long Beach's 311 service request data (Go
 - [x] Data quality checks
 - [x] One command to run the whole pipeline
 - [x] Tests
-- [ ] Analysis queries and dashboard
+- [x] Analysis queries and dashboard
 
 ## Planned improvements
 
 - E-scooter table: split the operator field ("Bird Rides;Lime") into one row per case and operator, to compare complaints by operator.
+- Run the pipeline on a schedule instead of by hand.
 
 ## How it works
 
@@ -42,10 +51,10 @@ marts.fct_service_requests     local time, is_open, hours_to_close
         |
         |  validate  8 SQL checks, stops the pipeline on errors
         v
-analysis queries (sql/analysis/)
+sql/analysis/ queries  -->  Streamlit dashboard
 ```
 
-`pipeline/run.py` runs all of these steps in order and stops with a non-zero exit code if any step fails.
+`pipeline/run.py` runs every step in order and stops with a non-zero exit code if any step fails.
 
 ## Data source
 
@@ -57,7 +66,7 @@ More detail on columns, statuses, and data quality issues: [docs/data_source.md]
 
 ## Tech
 
-- Python (requests, psycopg, python-dotenv)
+- Python: requests, psycopg, python-dotenv, pytest, Streamlit
 - PostgreSQL 17 in Docker (Docker Compose)
 - SQL
 
@@ -93,11 +102,17 @@ You need Git, Python 3, and Docker Desktop.
 
 ## Run
 
+Run the pipeline:
 ```
 python pipeline/run.py
 ```
-
 This creates the tables if needed, downloads the latest data, loads it, rebuilds the staging and mart tables, and runs the data quality checks.
+
+Then open the dashboard:
+```
+python -m streamlit run dashboard/app.py
+```
+It opens at http://localhost:8501.
 
 ## Tests
 
@@ -113,34 +128,26 @@ Unit tests for the Python code. They use small made-up files and don't need the 
 
 Writing the blank-line test found a real bug: `count_lines` counted blank lines but the loader skipped them, which would have caused a false row-count failure. Fixed in `pipeline/extract.py`.
 
-## Results so far
+## Findings
 
-### Pipeline performance
+### Most of the open backlog is over a year old
 
-Measured on my laptop, 2026-11-23 to 2026-11-28:
+From the 2026-11-28 run. Query: [sql/analysis/02_open_backlog_by_age.sql](sql/analysis/02_open_backlog_by_age.sql)
 
-| Step | Result |
-|---|---|
-| Extract | About 142 MB, 35 to 60 seconds depending on network |
-| Load | About 364,000 rows in under 2 seconds using COPY |
-| Transform + validate | About 4 seconds |
-| Full pipeline | About 40 seconds |
-| Rerun | Same row count every time, no duplicates |
+| Time since submitted | Open requests | Share |
+|---|---|---|
+| Under 7 days | 489 | 2.7% |
+| 7 to 30 days | 1,359 | 7.6% |
+| 30 days to 1 year | 5,411 | 30.2% |
+| Over 1 year | 10,635 | 59.4% |
 
-### Data quality checks
+About 6 in 10 open requests are more than a year old, so the open count (17,894) includes a lot of stale records, not just active work. For example, News Rack has 266 requests and none have ever been resolved.
 
-| Check | Level |
-|---|---|
-| Raw and mart have the same row count | error |
-| Required fields (type, status, created time) are not null | error |
-| Status is one of the 6 known values | error |
-| Council district is CD 1 to CD 9 | error |
-| No request closed before it was created | error |
-| Resolved requests have a closed date | error |
-| Newest request is within 2 days | warning |
-| Every request has a location | warning |
+### CD 1 looked fastest because of E-Scooter requests
 
-All checks passed on the 2026-11-28 run. I tested that the checks actually fail by temporarily removing a status from the allowed list (the check failed and the pipeline exited with code 1).
+From the 2026-11-28 run. Query: [sql/analysis/03_requests_by_district.sql](sql/analysis/03_requests_by_district.sql)
+
+CD 1 had the fastest median time to close by far (23.9 hours vs. 71.7 to 118.7 hours for other districts). But 33.8% of CD 1's requests are E-Scooter reports, which close almost instantly, compared to 0.4% to 9.3% in other districts. Excluding E-Scooter requests, CD 1's median is 91.7 hours, close to the fastest district (CD 4, 90.7 hours), and the gap between the fastest and slowest districts shrinks from about 5x to about 1.4x. Other request types also differ by district, so a fully fair comparison would go type by type.
 
 ### Time to close by request type
 
@@ -155,9 +162,34 @@ From the 2026-11-23 download, resolved requests only (Closed and Closed Referred
 | Tree Maintenance | 12,757 | 643.3 | 3,470.7 |
 | Street Repair | 14,315 | 813.7 | 4,316.2 |
 
-- E-Scooter requests close instantly, most likely referred to the scooter company. Averaging across all types would make response times look much faster than they are.
-- The average is higher than the median for every type. A small number of cases closed months or years later pull the averages up, so medians are the better measure of a typical request.
-- News Rack requests (266 total) have never been resolved, and none have been submitted since 2026-02-09.
+The average is higher than the median for every type. A small number of cases closed months or years later pull the averages up, so medians are the better measure of a typical request.
+
+## Pipeline performance
+
+Measured on my laptop, 2026-11-23 to 2026-11-28:
+
+| Step | Result |
+|---|---|
+| Extract | About 142 MB, 35 to 60 seconds depending on network |
+| Load | About 364,000 rows in under 2 seconds using COPY |
+| Transform + validate | About 4 seconds |
+| Full pipeline | About 40 seconds |
+| Rerun | Same row count every time, no duplicates |
+
+## Data quality checks
+
+| Check | Level |
+|---|---|
+| Raw and mart have the same row count | error |
+| Required fields (type, status, created time) are not null | error |
+| Status is one of the 6 known values | error |
+| Council district is CD 1 to CD 9 | error |
+| No request closed before it was created | error |
+| Resolved requests have a closed date | error |
+| Newest request is within 2 days | warning |
+| Every request has a location | warning |
+
+All checks passed on the 2026-11-28 run. I tested that the checks actually fail by temporarily removing a status from the allowed list (the check failed and the pipeline exited with code 1).
 
 ## Design decisions
 
@@ -168,10 +200,13 @@ From the 2026-11-23 download, resolved requests only (Closed and Closed Referred
 - **Raw table has no primary key.** It stores whatever the source sent. Uniqueness is enforced in staging with a primary key on `case_number`, which also confirmed every case number is unique.
 - **Open means status New or In Progress**, not "no closed date", because Duplicate requests also have no closed date.
 - **Time to close is computed from timestamps** instead of using the source's `days_to_close`, which rounds down (8.97 days shows as 8).
-- **Transactions.** The load (TRUNCATE + COPY) and the transforms (staging + mart) each run in one transaction, so a failure leaves the previous good data in place.
+- **Medians instead of averages** for time to close, because a few very old cases skew averages.
+- **Transactions.** The load (TRUNCATE + COPY) and the transforms (staging + mart) each run in one transaction, so a failure leaves the previous good data in place. I tested this by breaking the mart SQL on purpose.
+- **The dashboard reuses the SQL files** in `sql/analysis/`, so the numbers on screen come from the same queries documented here.
 
 ## Troubleshooting
 
 - **"password authentication failed"**: if you have PostgreSQL installed directly on your computer, it's probably using port 5432. This project's Postgres runs on port **5433** (set by `POSTGRES_PORT` in `.env`) to avoid that.
 - **Changed the password in `.env` and it stopped working**: Postgres only reads `POSTGRES_PASSWORD` the first time the database volume is created. Either change it with `ALTER USER`, or reset the database with `docker compose down -v` (this deletes the data).
 - **"failed to connect to the docker API"**: Docker Desktop isn't running. Open it, wait for "Engine running", then `docker compose up -d`.
+- **`streamlit` not recognized**: run it through Python instead: `python -m streamlit run dashboard/app.py`.
