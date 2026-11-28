@@ -36,7 +36,8 @@ def main():
 
     print("3. Load")
     loaded = load_raw(path)
-    # TODO (your part): stop the pipeline if loaded doesn't equal in_file (like the extract check above)
+    if loaded != in_file:
+        sys.exit(f"Load check failed: file has {in_file} rows, but loaded {loaded} rows")
 
     print("4. Transform")
     run_sql_files(TRANSFORM_SQL)
