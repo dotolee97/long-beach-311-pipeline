@@ -10,7 +10,7 @@ A data pipeline that pulls the City of Long Beach's 311 service request data (Go
 - [x] PostgreSQL in Docker
 - [x] Extract: download the full dataset from the API
 - [x] Load: load raw records into Postgres
-- [ ] Staging: clean, typed table with SQL
+- [x] Staging: clean, typed table with SQL
 - [ ] Data quality checks
 - [ ] One command to run the whole pipeline
 - [ ] Tests
@@ -89,7 +89,7 @@ python pipeline/load.py
 
 ## Results so far
 
-Measured on my laptop, 2026-11-23:
+Measured on my PC, 2026-11-23:
 
 | Step | Result |
 |---|---|
