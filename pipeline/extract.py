@@ -36,9 +36,9 @@ def download_export():
 
 
 def count_lines(path):
-    """Count records in a JSON Lines file (one record per line)."""
+    """Count records in a JSON Lines file (one record per line, blank lines skipped)."""
     with open(path, "rb") as f:
-        return sum(1 for line in f)
+        return sum(1 for line in f if line.strip())
 
 
 if __name__ == "__main__":
