@@ -11,7 +11,7 @@ A data pipeline that pulls the City of Long Beach's 311 service request data (Go
 - [x] Extract: download the full dataset from the API
 - [x] Load: load raw records into Postgres
 - [x] Staging: clean, typed table with SQL
-- [ ] Data quality checks
+- [x] Data quality checks
 - [ ] One command to run the whole pipeline
 - [ ] Tests
 - [ ] Analysis queries and dashboard
